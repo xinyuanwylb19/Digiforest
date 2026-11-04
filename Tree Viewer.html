@@ -1,0 +1,596 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Century Tree Area</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Public+Sans:wght@400;600;700&display=swap">
+<style>
+/* Layout: full-bleed lidar viewport with a docked instrument panel (right side on desktop, bottom sheet on phones). */
+:root {
+  --bg: #edf0eb;
+  --panel: #fafbf8;
+  --ink: #1c2520;
+  --muted: #59665e;
+  --line: #d2d9d1;
+  --accent: #a85a14;
+  --accent-ink: #ffffff;
+  --viewport: #e2e7df;
+  --warn: #9d3a25;
+  --font-ui: "Public Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-data: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1311; --panel: #161c19; --ink: #e4eae5; --muted: #98a59d; --line: #2a332e;
+    --accent: #e0954a; --accent-ink: #1a1208; --viewport: #0b0f0d; --warn: #e07a62; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1311; --panel: #161c19; --ink: #e4eae5; --muted: #98a59d; --line: #2a332e;
+  --accent: #e0954a; --accent-ink: #1a1208; --viewport: #0b0f0d; --warn: #e07a62; color-scheme: dark;
+}
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-ui); font-size: 14px; line-height: 1.45; overflow: hidden; }
+.app { height: 100%; display: flex; }
+.stage { position: relative; flex: 1 1 auto; min-width: 0; background: var(--viewport); }
+#view { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#view:active { cursor: grabbing; }
+.status { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-family: var(--font-data); font-size: 13px; pointer-events: none; }
+[hidden] { display: none !important; }
+.badge { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); right: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-family: var(--font-data); font-size: 12px; color: var(--muted); }
+.compass { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); left: max(12px, env(safe-area-inset-left, 0px)); width: 44px; height: 44px; border-radius: 50%; background: var(--panel); border: 1px solid var(--line); display: grid; place-items: center; }
+.compass svg { width: 30px; height: 30px; }
+.compass .n { fill: var(--accent); }
+.compass .s { fill: var(--muted); }
+.hint { position: absolute; left: max(12px, env(safe-area-inset-left, 0px)); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); right: 12px; color: var(--muted); font-size: 12px; pointer-events: none; }
+.panel { flex: 0 0 330px; display: flex; flex-direction: column; gap: 16px; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); padding-block: 18px; padding-left: 18px; padding-right: max(18px, env(safe-area-inset-right, 0px)); }
+.panel h1 { margin: 0; font-size: 21px; font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; }
+.sub { margin: 2px 0 0; color: var(--muted); }
+.group { display: flex; flex-direction: column; gap: 8px; }
+.label { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label { display: block; text-align: center; padding: 7px 6px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; user-select: none; }
+.seg input:checked + label { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.seg input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: 2px; }
+.note { margin: 0; color: var(--muted); font-size: 12.5px; }
+.checks { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.checks label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+input[type="checkbox"], input[type="range"] { accent-color: var(--accent); }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+button { font: inherit; padding: 7px 12px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
+button:hover { border-color: var(--muted); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button:disabled { opacity: 0.55; cursor: progress; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.card { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.card .empty { color: var(--muted); margin: 0; }
+.card h2 { margin: 0; font-size: 16px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.chip { font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; border: 1px solid currentColor; }
+.chip.check { color: var(--warn); }
+.chip.small { color: var(--muted); }
+dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; }
+dt { color: var(--muted); }
+dd { margin: 0; font-family: var(--font-data); font-variant-numeric: tabular-nums; text-align: right; }
+.species { margin: 0; }
+.species a, .links a { color: var(--accent); }
+.links { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.msg { margin: 0; font-size: 12.5px; color: var(--muted); min-height: 1em; }
+.legend { display: flex; flex-direction: column; gap: 4px; }
+.ramp { height: 10px; border-radius: 3px; background: linear-gradient(90deg, #440154, #472c7a, #3b518b, #2c718e, #21908d, #27ad81, #5cc863, #a0da39); }
+.ticks { display: flex; justify-content: space-between; font-family: var(--font-data); font-size: 11px; color: var(--muted); }
+.source { color: var(--muted); font-size: 12px; margin-top: auto; }
+@media (max-width: 760px) {
+  .app { flex-direction: column; }
+  .stage { flex: 1 1 55%; }
+  .panel { flex: 0 1 45%; border-left: 0; border-top: 1px solid var(--line); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 14px; gap: 14px; }
+  .seg.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .hint { display: none; }
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="stage" id="stage">
+    <canvas id="view" aria-label="3D point cloud of the Century Tree area"></canvas>
+    <div class="status" id="status">Loading lidar points…</div>
+    <div class="badge" id="badge" hidden></div>
+    <div class="compass" title="North">
+      <svg viewBox="-15 -15 30 30" id="needle" aria-hidden="true">
+        <polygon class="n" points="0,-12 4,0 -4,0"></polygon>
+        <polygon class="s" points="0,12 4,0 -4,0"></polygon>
+      </svg>
+    </div>
+    <div class="hint">Drag to turn. Scroll or pinch to zoom. Right-drag or two fingers to move. Click a tree to select it.</div>
+  </div>
+  <aside class="panel">
+    <header>
+      <h1>Century Tree Area</h1>
+      <p class="sub">Texas A&amp;M campus core, 300 m by 300 m, <span id="treeCount">368</span> trees</p>
+    </header>
+
+    <div class="group" role="radiogroup" aria-labelledby="treeLabel">
+      <span class="label" id="treeLabel">Trees</span>
+      <div class="seg">
+        <input type="radio" name="trees" id="treesComplete" value="complete" checked><label for="treesComplete">Complete trees</label>
+        <input type="radio" name="trees" id="treesLidar" value="lidar"><label for="treesLidar">Lidar points only</label>
+      </div>
+      <p class="note">Complete trees add branches, leaves and a stem, shaped to fit under each tree's lidar canopy. Crowns that held several trees were split, so tree 2900-1 is part 1 of old crown 2900. Only the lidar points are measured; stem width is a placeholder, not a DBH.</p>
+    </div>
+
+    <div class="group" role="radiogroup" aria-labelledby="colorLabel">
+      <span class="label" id="colorLabel">Color points by</span>
+      <div class="seg four">
+        <input type="radio" name="mode" id="modePhoto" value="photo" checked><label for="modePhoto">Photo</label>
+        <input type="radio" name="mode" id="modeHeight" value="height"><label for="modeHeight">Height</label>
+        <input type="radio" name="mode" id="modeTree" value="tree"><label for="modeTree">Each tree</label>
+        <input type="radio" name="mode" id="modeClass" value="class"><label for="modeClass">Point type</label>
+      </div>
+      <div class="legend" id="legend" hidden>
+        <div class="ramp"></div>
+        <div class="ticks"><span>0 m</span><span>10 m</span><span>20 m</span><span>30 m</span></div>
+      </div>
+    </div>
+
+    <div class="group">
+      <span class="label">Show</span>
+      <div class="checks">
+        <label><input type="checkbox" id="showGround" checked> Ground</label>
+        <label><input type="checkbox" id="showBuilding" checked> Buildings</label>
+        <label><input type="checkbox" id="showOther" checked> Other objects</label>
+      </div>
+    </div>
+
+    <div class="group">
+      <label class="label" for="size">Point size</label>
+      <input type="range" id="size" min="0.15" max="1.2" step="0.05" value="0.45">
+    </div>
+
+    <div class="row">
+      <button type="button" id="resetView">Reset view</button>
+      <button type="button" id="topView">Top view</button>
+    </div>
+
+    <div class="card" id="card" aria-live="polite">
+      <p class="empty">Click a tree to see its point cloud and measurements.</p>
+    </div>
+
+    <p class="source">ALS: USGS 3DEP, flown January 7 to 10, 2017 (leaf-off). Colors: NAIP, June 11, 2020 (0.6 m), sampled at each point's own height to undo the lean of tall objects in the photo; ground hidden under trees gets nearby ground color, shaded. Trees changed after 2017 may show the wrong color. In the full scene, ground points are thinned by half and modeled points by 70%; a single tree shows all of its points. Files: Century Tree Area.laz and Complete Trees.laz.</p>
+  </aside>
+</div>
+
+<script src="Viewer Files/Three.js"></script>
+<script src="Viewer Files/Orbit Controls.js"></script>
+<script>
+(function () {
+  var canvas = document.getElementById("view");
+  var stage = document.getElementById("stage");
+  var statusEl = document.getElementById("status");
+  var badge = document.getElementById("badge");
+  var card = document.getElementById("card");
+  var needle = document.getElementById("needle");
+  var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  var scene = new THREE.Scene();
+  var camera = new THREE.PerspectiveCamera(50, 1, 0.3, 4000);
+  var controls = new THREE.OrbitControls(camera, canvas);
+  controls.enableDamping = !reduceMotion;
+  controls.dampingFactor = 0.12;
+  controls.maxPolarAngle = Math.PI * 0.495;
+
+  var meta, n, posAll, hagAll, rgbAll, groups = [], boxLine = null;
+  var overview = null, overviewObj = null, chunkCache = {}, ovIndex = [];
+  var highlight = null, soloGroup = null, selected = -1, downloads = null;
+  var classColors = [[166, 154, 130], [63, 138, 74], [138, 147, 160], [156, 127, 176]];
+  var stemColor = [122, 92, 62];
+  var viridis = [[68, 1, 84], [71, 44, 122], [59, 81, 139], [44, 113, 142], [33, 144, 141], [39, 173, 129], [92, 200, 99], [160, 218, 57]];
+
+  function token(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+  function applyTheme() {
+    renderer.setClearColor(new THREE.Color(token("--viewport") || "#e2e7df"));
+    if (boxLine) boxLine.material.color.set(token("--muted") || "#59665e");
+    if (highlight) highlight.material.color.set(token("--accent") || "#a85a14");
+  }
+  function ramp(t) {
+    t = Math.max(0, Math.min(1, t)) * (viridis.length - 1);
+    var i = Math.min(Math.floor(t), viridis.length - 2), f = t - i, a = viridis[i], b = viridis[i + 1];
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+  }
+  function treeColor(k) {
+    var c = new THREE.Color().setHSL((k * 0.6180339) % 1, 0.55, 0.5);
+    return [c.r * 255, c.g * 255, c.b * 255];
+  }
+  function currentMode() { return document.querySelector("input[name=mode]:checked").value; }
+  function completeMode() { return document.querySelector("input[name=trees]:checked").value === "complete"; }
+  function currentSize() { return parseFloat(document.getElementById("size").value); }
+  function b64ToBuffer(text) {
+    var raw = atob(text.trim()), bytes = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    return bytes.buffer;
+  }
+  function loadData(key, file) {
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement("script");
+      s.src = "Viewer Files/" + file;
+      s.onload = function () {
+        var store = window.TreeViewerData || {}, v = store[key];
+        delete store[key];
+        s.remove();
+        if (v === undefined) reject(new Error(key)); else resolve(v);
+      };
+      s.onerror = function () { s.remove(); reject(new Error(key)); };
+      document.head.appendChild(s);
+    });
+  }
+
+  var cx, cy;
+  function toWorld(q, count) {
+    var out = new Float32Array(count * 3);
+    for (var i = 0; i < count; i++) {
+      out[i * 3] = q[i * 3] / 100 - cx;
+      out[i * 3 + 1] = q[i * 3 + 2] / 100;
+      out[i * 3 + 2] = -(q[i * 3 + 1] / 100 - cy);
+    }
+    return out;
+  }
+  function decodeModel(text) {
+    var buf = b64ToBuffer(text), m = buf.byteLength / 10;
+    var q = new Uint16Array(buf, 0, m * 3);
+    return { n: m, q: q, pos: toWorld(q, m), rgb: new Uint8Array(buf, m * 6, m * 3), part: new Uint8Array(buf, m * 9, m) };
+  }
+
+  var treeStarts;
+  function treeIndexOf(local) {
+    var lo = 0, hi = treeStarts.length - 1;
+    while (lo < hi) { var mid = (lo + hi + 1) >> 1; if (treeStarts[mid] <= local) lo = mid; else hi = mid - 1; }
+    return lo;
+  }
+  function ovTreeOf(i) {
+    var lo = 0, hi = ovIndex.length - 1;
+    while (lo < hi) { var mid = (lo + hi + 1) >> 1; if (meta.trees[ovIndex[mid]].m.os <= i) lo = mid; else hi = mid - 1; }
+    return ovIndex[lo];
+  }
+
+  function lidarColors(start, count, cls, mode) {
+    var out = new Uint8Array(count * 3);
+    for (var i = 0; i < count; i++) {
+      var p = start + i, c;
+      if (mode === "photo") c = [rgbAll[p * 3], rgbAll[p * 3 + 1], rgbAll[p * 3 + 2]];
+      else if (mode === "height") c = ramp(hagAll[p] / 3000);
+      else if (mode === "class") c = classColors[cls];
+      else c = cls === 1 ? treeColor(treeIndexOf(p - meta.counts[0])) : classColors[cls].map(function (v) { return v * 0.75 + 40; });
+      out[i * 3] = c[0]; out[i * 3 + 1] = c[1]; out[i * 3 + 2] = c[2];
+    }
+    return out;
+  }
+  function modelColors(src, start, count, k, mode, out, at) {
+    var t = meta.trees[k], zg = t.m.zg, tc = treeColor(k);
+    for (var i = 0; i < count; i++) {
+      var p = start + i, c, stem = src.part[p] === 2;
+      if (mode === "photo") c = [src.rgb[p * 3], src.rgb[p * 3 + 1], src.rgb[p * 3 + 2]];
+      else if (mode === "height") c = ramp((src.q[p * 3 + 2] - zg) / 3000);
+      else if (mode === "class") c = stem ? stemColor : classColors[1];
+      else c = stem ? [tc[0] * 0.55, tc[1] * 0.55, tc[2] * 0.55] : tc;
+      var o = (at + i) * 3;
+      out[o] = c[0]; out[o + 1] = c[1]; out[o + 2] = c[2];
+    }
+  }
+  function overviewColors(mode) {
+    var out = new Uint8Array(overview.n * 3);
+    ovIndex.forEach(function (k) { var m = meta.trees[k].m; modelColors(overview, m.os, m.oc, k, mode, out, m.os); });
+    return out;
+  }
+
+  function pointsObject(pos, colors, size) {
+    var g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    g.setAttribute("color", new THREE.BufferAttribute(colors, 3, true));
+    g.computeBoundingSphere();
+    return new THREE.Points(g, new THREE.PointsMaterial({ size: size, sizeAttenuation: true, vertexColors: true }));
+  }
+
+  function recolor() {
+    var mode = currentMode();
+    groups.forEach(function (g) { g.geometry.setAttribute("color", new THREE.BufferAttribute(lidarColors(g.userData.start, g.userData.count, g.userData.cls, mode), 3, true)); });
+    if (overviewObj) overviewObj.geometry.setAttribute("color", new THREE.BufferAttribute(overviewColors(mode), 3, true));
+    if (soloGroup) rebuildSolo();
+    document.getElementById("legend").hidden = mode !== "height";
+  }
+  function applySizes() {
+    var s = currentSize();
+    groups.forEach(function (g) { g.material.size = s; });
+    if (overviewObj) overviewObj.material.size = s * 0.6;
+    if (highlight) highlight.material.size = s * 1.5;
+    if (soloGroup) soloGroup.children.forEach(function (o) { o.material.size = s * o.userData.scale; });
+  }
+  function applyVisibility() {
+    var solo = !!soloGroup;
+    groups[0].visible = !solo && document.getElementById("showGround").checked;
+    groups[1].visible = !solo;
+    groups[2].visible = !solo && document.getElementById("showBuilding").checked;
+    groups[3].visible = !solo && document.getElementById("showOther").checked;
+    if (overviewObj) overviewObj.visible = !solo && completeMode();
+    if (highlight) highlight.visible = !solo;
+    if (boxLine) boxLine.visible = !solo;
+  }
+
+  function setView(top) {
+    var r = 360;
+    if (top) camera.position.set(0, 430, 0.01);
+    else camera.position.set(-r * 0.42, r * 0.5, r * 0.72);
+    controls.target.set(0, 8, 0);
+    controls.update();
+  }
+
+  function loadChunk(ci) {
+    if (chunkCache[ci]) return Promise.resolve(chunkCache[ci]);
+    return loadData("model" + (ci + 1), "Model Part " + (ci + 1) + ".js").then(function (text) { chunkCache[ci] = decodeModel(text); return chunkCache[ci]; });
+  }
+
+  function fmt(v, unit, digits) { return v === null || v === undefined ? "n/a" : v.toFixed(digits === undefined ? 1 : digits) + (unit ? " " + unit : ""); }
+  function setMsg(text) { var el = document.getElementById("treeMsg"); if (el) el.textContent = text; }
+
+  function showCard(k) {
+    var t = meta.trees[k];
+    var chip = t.q === "ok" ? "" : '<span class="chip ' + t.q + '">' + t.q + "</span>";
+    var sp = t.sp.length ? t.sp.map(function (s) { return '<a href="' + s.url + '" target="_blank" rel="noopener">' + (s.name ? s.name + " (" + s.sci + ")" : s.sci) + "</a>"; }).join(", ") : "None inside this crown";
+    var sv = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=" + t.lat + "," + t.lon;
+    var map = "https://www.google.com/maps/search/?api=1&query=" + t.lat + "," + t.lon;
+    var model = t.m ? t.m.cc.toLocaleString("en-US") + " modeled" : "Not modeled (" + t.q + ")";
+    var origin = t.name ? "Tree " + t.label + ", joined from crown pieces of " + t.joined.join(", ") + "." :
+      t.parent ? "Split from old crown " + t.parent + ", which held several trees." : "";
+    card.innerHTML =
+      "<h2>" + (t.name ? t.name : "Tree " + t.label) + " " + chip + "</h2>" +
+      (origin ? '<p class="note">' + origin + "</p>" : "") +
+      "<dl>" +
+      "<dt>Height</dt><dd>" + fmt(t.h, "m") + "</dd>" +
+      "<dt>Crown base height</dt><dd>" + fmt(t.base, "m") + "</dd>" +
+      "<dt>Crown width (mean)</dt><dd>" + fmt(t.w, "m") + "</dd>" +
+      "<dt>North-south, east-west</dt><dd>" + fmt(t.wns, "", 1) + ", " + fmt(t.wew, "m", 1) + "</dd>" +
+      "<dt>Crown area</dt><dd>" + fmt(t.area, "m²", 0) + "</dd>" +
+      "<dt>Crown volume</dt><dd>" + fmt(t.vol, "m³", 0) + "</dd>" +
+      "<dt>Lidar points</dt><dd>" + t.count + "</dd>" +
+      "<dt>Complete tree</dt><dd>" + model + "</dd>" +
+      "</dl>" +
+      '<p class="species"><span class="label">iNaturalist record</span><br>' + sp + "</p>" +
+      '<div class="links"><a href="' + sv + '" target="_blank" rel="noopener">Street View near this tree</a><a href="' + map + '" target="_blank" rel="noopener">Map</a></div>' +
+      '<div class="row"><button type="button" class="primary" id="soloBtn">' + (soloGroup ? "Show all trees" : "Show only this tree") + '</button><button type="button" id="clearBtn">Clear selection</button></div>' +
+      (downloads ? '<div class="row"><button type="button" id="dlBtn">Download this tree (CSV)</button></div>' : "") +
+      '<p class="msg" id="treeMsg"></p>';
+    document.getElementById("soloBtn").onclick = function () { soloGroup ? exitSolo() : enterSolo(k); };
+    document.getElementById("clearBtn").onclick = clearSelection;
+    var dl = document.getElementById("dlBtn");
+    if (dl) dl.onclick = function () { downloadTree(k, dl); };
+  }
+
+  function select(k) {
+    selected = k;
+    if (highlight) { scene.remove(highlight); highlight.geometry.dispose(); highlight = null; }
+    var t = meta.trees[k], start = meta.counts[0] + t.start;
+    var g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(posAll.subarray(start * 3, (start + t.count) * 3), 3));
+    highlight = new THREE.Points(g, new THREE.PointsMaterial({ size: currentSize() * 1.5, sizeAttenuation: true, color: new THREE.Color(token("--accent") || "#a85a14") }));
+    scene.add(highlight);
+    applyVisibility();
+    showCard(k);
+  }
+
+  function buildSolo(k, chunk) {
+    var t = meta.trees[k], mode = currentMode(), group = new THREE.Group();
+    var start = meta.counts[0] + t.start;
+    var lid = pointsObject(posAll.slice(start * 3, (start + t.count) * 3), lidarColors(start, t.count, 1, mode), currentSize() * 0.55);
+    lid.userData.scale = 0.55;
+    group.add(lid);
+    if (chunk && t.m) {
+      var m = t.m, cols = new Uint8Array(m.cc * 3);
+      modelColors(chunk, m.cs, m.cc, k, mode, cols, 0);
+      var mo = pointsObject(chunk.pos.slice(m.cs * 3, (m.cs + m.cc) * 3), cols, currentSize() * 0.35);
+      mo.userData.scale = 0.35;
+      group.add(mo);
+    }
+    return group;
+  }
+  function rebuildSolo() {
+    var k = soloGroup.userData.k, chunk = soloGroup.userData.chunk;
+    scene.remove(soloGroup);
+    soloGroup.children.forEach(function (o) { o.geometry.dispose(); });
+    soloGroup = buildSolo(k, chunk);
+    soloGroup.userData = { k: k, chunk: chunk };
+    scene.add(soloGroup);
+  }
+  function enterSolo(k) {
+    var t = meta.trees[k];
+    var go = function (chunk) {
+      if (soloGroup) { scene.remove(soloGroup); }
+      soloGroup = buildSolo(k, chunk);
+      soloGroup.userData = { k: k, chunk: chunk };
+      scene.add(soloGroup);
+      applyVisibility();
+      var x = t.cx - (meta.boxX + 150), z = -(t.cy - (meta.boxY + 150)), h = t.h || 8;
+      var d = Math.max(10, (t.w || 8) * 1.1 + h * 0.6);
+      controls.target.set(x, h * 0.5, z);
+      camera.position.set(x + d * 0.75, h * 0.7 + d * 0.2, z + d * 0.75);
+      controls.update();
+      showCard(k);
+    };
+    if (completeMode() && t.m) {
+      setMsg("Loading the full tree…");
+      loadChunk(t.m.ci).then(go).catch(function () { go(null); setMsg("The modeled points did not load; showing lidar points only."); });
+    } else go(null);
+  }
+  function exitSolo() {
+    if (soloGroup) { scene.remove(soloGroup); soloGroup.children.forEach(function (o) { o.geometry.dispose(); }); soloGroup = null; }
+    applyVisibility();
+    setView(false);
+    if (selected >= 0) showCard(selected);
+  }
+  function clearSelection() {
+    if (soloGroup) exitSolo();
+    if (highlight) { scene.remove(highlight); highlight.geometry.dispose(); highlight = null; }
+    selected = -1;
+    card.innerHTML = '<p class="empty">Click a tree to see its point cloud and measurements.</p>';
+  }
+
+  function downloadTree(k, btn) {
+    var t = meta.trees[k];
+    btn.disabled = true;
+    setMsg("Preparing the file…");
+    var ready = t.m ? loadChunk(t.m.ci) : Promise.resolve(null);
+    ready.then(function (chunk) {
+      var lines = ["x,y,z,height_above_ground,red,green,blue,part"];
+      var x0 = meta.utmX0, y0 = meta.utmY0, z0 = meta.z0, qa = new Uint16Array(posQ.buffer, 0, n * 3);
+      var start = meta.counts[0] + t.start;
+      for (var i = start; i < start + t.count; i++) {
+        lines.push((x0 + qa[i * 3] / 100).toFixed(2) + "," + (y0 + qa[i * 3 + 1] / 100).toFixed(2) + "," + (z0 + qa[i * 3 + 2] / 100).toFixed(2) + "," + (hagAll[i] / 100).toFixed(2) + "," + rgbAll[i * 3] + "," + rgbAll[i * 3 + 1] + "," + rgbAll[i * 3 + 2] + ",0");
+      }
+      if (chunk) {
+        var m = t.m;
+        for (var j = m.cs; j < m.cs + m.cc; j++) {
+          var zq = chunk.q[j * 3 + 2];
+          lines.push((x0 + chunk.q[j * 3] / 100).toFixed(2) + "," + (y0 + chunk.q[j * 3 + 1] / 100).toFixed(2) + "," + (z0 + zq / 100).toFixed(2) + "," + Math.max(0, (zq - m.zg) / 100).toFixed(2) + "," + chunk.rgb[j * 3] + "," + chunk.rgb[j * 3 + 1] + "," + chunk.rgb[j * 3 + 2] + "," + chunk.part[j]);
+        }
+      }
+      return downloads.save({ filename: (t.name ? t.name : "Tree " + t.label) + " Points.csv", data: new Blob([lines.join("\n") + "\n"], { type: "text/csv" }) });
+    }).then(function () {
+      setMsg("Saved. Columns: UTM zone 14N (NAD83) x and y, NAVD88 z, height above ground, color, part (0 lidar, 1 modeled crown, 2 modeled stem and branches).");
+    }).catch(function (e) {
+      var code = e && e.code;
+      setMsg(code === "declined" ? "Download canceled." : code === "rate_limited" ? "Another download prompt is open. Try again in a moment." : "Downloads are not available in this view.");
+    }).then(function () { btn.disabled = false; });
+  }
+
+  var raycaster = new THREE.Raycaster();
+  raycaster.params.Points.threshold = 0.6;
+  var down = null;
+  canvas.addEventListener("pointerdown", function (e) { down = [e.clientX, e.clientY]; });
+  canvas.addEventListener("pointerup", function (e) {
+    if (!down || !groups.length || soloGroup) return;
+    var moved = Math.hypot(e.clientX - down[0], e.clientY - down[1]);
+    down = null;
+    if (moved > 5) return;
+    var rect = canvas.getBoundingClientRect();
+    var ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
+    var targets = [groups[1]];
+    if (overviewObj && overviewObj.visible) targets.push(overviewObj);
+    var hits = raycaster.intersectObjects(targets);
+    if (!hits.length) return;
+    var h = hits[0];
+    select(h.object === overviewObj ? ovTreeOf(h.index) : treeIndexOf(h.index));
+  });
+
+  document.querySelectorAll("input[name=mode]").forEach(function (el) { el.addEventListener("change", recolor); });
+  document.querySelectorAll("input[name=trees]").forEach(function (el) {
+    el.addEventListener("change", function () {
+      if (soloGroup) exitSolo();
+      if (completeMode() && !overviewObj) loadOverview();
+      applyVisibility();
+    });
+  });
+  ["showGround", "showBuilding", "showOther"].forEach(function (id) { document.getElementById(id).addEventListener("change", applyVisibility); });
+  document.getElementById("size").addEventListener("input", applySizes);
+  document.getElementById("resetView").addEventListener("click", function () { if (soloGroup) exitSolo(); else setView(false); });
+  document.getElementById("topView").addEventListener("click", function () { if (soloGroup) exitSolo(); setView(true); });
+
+  function resize() {
+    var w = stage.clientWidth, h = stage.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  new ResizeObserver(resize).observe(stage);
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
+  new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+  function loop() {
+    controls.update();
+    needle.style.transform = "rotate(" + controls.getAzimuthalAngle() + "rad)";
+    renderer.render(scene, camera);
+    requestAnimationFrame(loop);
+  }
+
+  var overviewLoading = false;
+  function loadOverview() {
+    if (overviewLoading || overviewObj) return;
+    overviewLoading = true;
+    badge.textContent = "Adding complete trees…";
+    badge.hidden = false;
+    loadData("overview", "Model Overview.js").then(function (text) {
+      overview = decodeModel(text);
+      overviewObj = pointsObject(overview.pos, overviewColors(currentMode()), currentSize() * 0.6);
+      scene.add(overviewObj);
+      applyVisibility();
+      badge.hidden = true;
+    }).catch(function () {
+      badge.textContent = "Complete trees did not load. Reload to try again.";
+    });
+  }
+
+  var posQ;
+  loadData("meta", "Tree Records.js").then(function (m) {
+    meta = m;
+    return loadData("points", "ALS Points.js");
+  }).then(function (text) {
+    n = meta.n;
+    var buf = b64ToBuffer(text);
+    posQ = new Uint16Array(buf, 0, n * 3);
+    hagAll = new Uint16Array(buf, n * 6, n);
+    rgbAll = new Uint8Array(buf, n * 8, n * 3);
+    cx = meta.boxX + 150; cy = meta.boxY + 150;
+    posAll = toWorld(posQ, n);
+    treeStarts = meta.trees.map(function (t) { return t.start; });
+    document.getElementById("treeCount").textContent = meta.trees.length;
+    meta.trees.forEach(function (t, k) { if (t.m) ovIndex.push(k); });
+    ovIndex.sort(function (a, b) { return meta.trees[a].m.os - meta.trees[b].m.os; });
+    var start = 0;
+    for (var c = 0; c < 4; c++) {
+      var pts = pointsObject(posAll.subarray(start * 3, (start + meta.counts[c]) * 3), lidarColors(start, meta.counts[c], c, "photo"), currentSize());
+      pts.userData = { start: start, count: meta.counts[c], cls: c };
+      groups.push(pts);
+      scene.add(pts);
+      start += meta.counts[c];
+    }
+    var e = [[-150, -150], [150, -150], [150, 150], [-150, 150]];
+    var lg = new THREE.BufferGeometry().setFromPoints(e.map(function (p) { return new THREE.Vector3(p[0], 0.1, -p[1]); }));
+    boxLine = new THREE.LineLoop(lg, new THREE.LineBasicMaterial({ color: token("--muted") || "#59665e" }));
+    scene.add(boxLine);
+    applyTheme();
+    setView(false);
+    resize();
+    statusEl.hidden = true;
+    loop();
+    if (completeMode()) loadOverview();
+  }).catch(function () {
+    statusEl.textContent = "The point data did not load. Reload the page to try again.";
+  });
+
+  if (window.claude && typeof window.claude.use === "function") {
+    window.claude.use("downloads").then(function (d) {
+      downloads = d;
+      if (selected >= 0) showCard(selected);
+    }).catch(function () { downloads = null; });
+  } else {
+    downloads = {
+      save: function (o) {
+        var a = document.createElement("a");
+        a.href = URL.createObjectURL(o.data);
+        a.download = o.filename;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+        return Promise.resolve();
+      }
+    };
+  }
+  applyTheme();
+})();
+</script>
+</body>
+</html>
